@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<title>Cadastro de Produtos • Licitações</title>
+
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://unpkg.com/imask"></script>
+
+<style>
+:root{
+  --bg:#0b0b0b;
+  --card:#151515;
+  --border:#242424;
+  --text:#f5f5f5;
+  --muted:#9ca3af;
+  --gold:#d4af37;
+  --green:#22c55e;
+}
+
+*{box-sizing:border-box}
+body{
+  margin:0;
+  background:var(--bg);
+  color:var(--text);
+  font-family:Inter,system-ui;
+}
+
+.container{
+  max-width:1400px;
+  margin:auto;
+  padding:32px;
+}
+
+h1{
+  font-size:28px;
+  margin-bottom:16px;
+}
+
+.card{
+  background:var(--card);
+  border:1px solid var(--border);
+  border-radius:20px;
+  padding:24px;
+  margin-bottom:24px;
+}
+
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(240px,1fr));
+  gap:16px;
+}
+
+label{
+  font-size:12px;
+  color:var(--muted);
+}
+
+input,textarea,select{
+  width:100%;
+  background:#0f0f0f;
+  border:1px solid var(--border);
+  border-radius:12px;
+  padding:12px;
+  color:var(--text);
+  font-size:14px;
+}
+
+textarea{min-height:90px}
+
+button{
+  background:var(--gold);
+  color:#000;
+  border:none;
+  border-radius:14px;
+  padding:14px 22px;
+  font-weight:700;
+  cursor:pointer;
+}
+
+button:hover{opacity:.9}
+
+.search{
+  padding:16px;
+  font-size:16px;
+  border-radius:16px;
+}
+
+.table{
+  width:100%;
+  border-collapse:collapse;
+}
+
+.table th,.table td{
+  padding:12px;
+  border-bottom:1px solid var(--border);
+  font-size:14px;
+}
+
+.badge{
+  background:#1f2933;
+  padding:4px 10px;
+  border-radius:999px;
+  font-size:12px;
+}
+
+.timeline{
+  border-left:2px solid var(--border);
+  padding-left:16px;
+}
+
+.event{
+  margin-bottom:16px;
+}
+
+.event span{
+  font-size:12px;
+  color:var(--muted);
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+
+<h1>📦 Cadastro de Produtos • Licitações</h1>
+
+<!-- BUSCA -->
+<input class="search" placeholder="🔍 Buscar produto, marca, fabricante, fornecedor, processo..." oninput="buscar(this.value)">
+
+<!-- CADASTRO PRODUTO -->
+<div class="card">
+<h2>Produto</h2>
+<div class="grid">
+  <input id="nome" placeholder="Nome do produto">
+  <input id="codigo" placeholder="Código interno">
+  <input id="marca" placeholder="Marca">
+  <input id="fabricante" placeholder="Fabricante">
+  <input id="modelo" placeholder="Modelo">
+  <input id="ncm" placeholder="NCM">
+  <input id="catmat" placeholder="CATMAT / CATSER">
+  <input id="ean" placeholder="EAN / GTIN">
+  <input id="unidade" placeholder="Unidade de medida">
+  <input id="valor" placeholder="Valor unitário">
+  <input id="valor_max" placeholder="Valor máximo aceitável">
+  <input id="processo" placeholder="Nº do processo/licitação">
+</div>
+<br>
+<textarea id="descricao" placeholder="Descrição técnica detalhada"></textarea>
+<br><br>
+<button onclick="salvarProduto()">💾 Salvar Produto</button>
+</div>
+
+<!-- CADASTRO FORNECEDOR -->
+<div class="card">
+<h2>Fornecedor</h2>
+<div class="grid">
+  <input id="for_nome" placeholder="Razão Social">
+  <input id="for_fantasia" placeholder="Nome Fantasia">
+  <input id="for_cnpj" placeholder="CNPJ">
+  <input id="for_email" placeholder="E-mail">
+  <input id="for_tel" placeholder="Telefone">
+</div>
+<br>
+<button onclick="salvarFornecedor()">💾 Salvar Fornecedor</button>
+</div>
+
+<!-- LISTA -->
+<div class="card">
+<h2>Produtos Cadastrados</h2>
+<table class="table">
+<thead>
+<tr>
+<th>Produto</th>
+<th>Marca</th>
+<th>Fabricante</th>
+<th>Valor</th>
+<th>Processo</th>
+</tr>
+</thead>
+<tbody id="lista"></tbody>
+</table>
+</div>
+
+<!-- HISTÓRICO -->
+<div class="card">
+<h2>📜 Histórico do Produto</h2>
+<div id="historico" class="timeline"></div>
+</div>
+
+</div>
+
+<script>
+const SUPABASE_URL = 'https://dxkszikemntfusfyrzos.supabase.co'
+const SUPABASE_ANON_KEY = 'sb_publishable_NNFvdfSXgOdGGVcSbphbjQ_brC3_9ed'
+
+const supabase = supabaseJs.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
+
+// máscaras
+IMask(document.getElementById('valor'), {mask:Number, scale:2, thousandsSeparator:'.', radix:','})
+IMask(document.getElementById('valor_max'), {mask:Number, scale:2, thousandsSeparator:'.', radix:','})
+IMask(document.getElementById('for_cnpj'), {mask:'00.000.000/0000-00'})
+IMask(document.getElementById('for_tel'), {mask:'(00) 00000-0000'})
+
+async function salvarProduto(){
+  const data = {
+    nome:nome.value,
+    codigo:codigo.value,
+    marca:marca.value,
+    fabricante:fabricante.value,
+    modelo:modelo.value,
+    ncm:ncm.value,
+    catmat:catmat.value,
+    ean:ean.value,
+    unidade:unidade.value,
+    valor:valor.value,
+    valor_max:valor_max.value,
+    processo:processo.value,
+    descricao:descricao.value
+  }
+
+  const {error} = await supabase.from('produtos').insert(data)
+  if(!error){
+    registrarHistorico('Produto cadastrado', data.nome)
+    listar()
+  }
+}
+
+async function salvarFornecedor(){
+  await supabase.from('fornecedores').insert({
+    razao:for_nome.value,
+    fantasia:for_fantasia.value,
+    cnpj:for_cnpj.value,
+    email:for_email.value,
+    telefone:for_tel.value
+  })
+  alert('Fornecedor cadastrado')
+}
+
+async function listar(){
+  const {data} = await supabase.from('produtos').select('*').order('created_at',{ascending:false})
+  lista.innerHTML=''
+  data.forEach(p=>{
+    lista.innerHTML+=`
+      <tr onclick="carregarHistorico('${p.id}')">
+        <td>${p.nome}</td>
+        <td>${p.marca}</td>
+        <td>${p.fabricante}</td>
+        <td>R$ ${p.valor}</td>
+        <td>${p.processo}</td>
+      </tr>`
+  })
+}
+
+async function registrarHistorico(tipo,descricao){
+  await supabase.from('produtos_historico').insert({
+    tipo,descricao
+  })
+}
+
+async function carregarHistorico(id){
+  const {data} = await supabase
+    .from('produtos_historico')
+    .select('*')
+    .order('created_at',{ascending:false})
+
+  historico.innerHTML=''
+  data.forEach(h=>{
+    historico.innerHTML+=`
+      <div class="event">
+        <strong>${h.tipo}</strong><br>
+        ${h.descricao}<br>
+        <span>${new Date(h.created_at).toLocaleString()}</span>
+      </div>`
+  })
+}
+
+async function buscar(txt){
+  const {data} = await supabase
+    .from('produtos')
+    .select('*')
+    .or(`nome.ilike.%${txt}%,marca.ilike.%${txt}%,fabricante.ilike.%${txt}%,processo.ilike.%${txt}%`)
+
+  lista.innerHTML=''
+  data.forEach(p=>{
+    lista.innerHTML+=`
+      <tr>
+        <td>${p.nome}</td>
+        <td>${p.marca}</td>
+        <td>${p.fabricante}</td>
+        <td>R$ ${p.valor}</td>
+        <td>${p.processo}</td>
+      </tr>`
+  })
+}
+
+listar()
+</script>
+
+</body>
+</html>
